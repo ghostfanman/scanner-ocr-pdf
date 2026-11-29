@@ -1,0 +1,11 @@
+venv/
+__pycache__/
+*.pyc
+.tools/
+artifacts/
+.claude/
+.codex/
+.agents/
+SESSION_SUMMARY_*.md
+.test-artifacts/
+node_modules/

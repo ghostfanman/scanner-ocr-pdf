@@ -1,0 +1,12 @@
+{
+  "name": "invoice-kit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/core.test.js test/viewer.test.js test/storage.test.js",
+    "check": "node --check generator.js && node --check scanner-bridge.js && node --check zugferd.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

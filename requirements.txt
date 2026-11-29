@@ -1,0 +1,5 @@
+pillow>=12.1,<13
+pytesseract>=0.3.13,<0.4
+pikepdf>=10.5,<11
+factur-x==7.5
+saxonche==13.0.0

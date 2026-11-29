@@ -1,0 +1,3 @@
+https://github.com/ghostfanman/invoice-kit
+Commit: f288a59553f844fe3bb919768ff314e4c8fded5a
+Lokale Anpassungen: Scanner-Anbindung, Exportprüfung, Versionsangaben und Oberfläche.
