@@ -1,4 +1,6 @@
 """Invoice Kit lokal aus dem Scanner öffnen und geprüfte Exporte speichern."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
@@ -19,6 +21,7 @@ import webbrowser
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "invoice_kit"
+KNOWN_FILE = Path.home() / ".config" / "scanner_ocr" / "rechnungsfirmen.json"
 MAX_BODY = 40 * 1024 * 1024
 
 
@@ -83,6 +86,65 @@ def check_pdf(pdf, xml):
     return "Mustang 2.26.0 einschließlich veraPDF: gültig"
 
 
+def load_known():
+    """Firmen aus früheren geprüften Rechnungen."""
+    try:
+        known = json.loads(KNOWN_FILE.read_text(encoding="utf-8"))
+        return known if isinstance(known, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_known(known):
+    """Nur für den Benutzer lesbar, enthält Adressen und Bankdaten."""
+    KNOWN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temp = KNOWN_FILE.with_suffix(".tmp")
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        json.dump(known, stream, ensure_ascii=False, indent=1)
+    os.replace(temp, KNOWN_FILE)
+
+
+def layout_text(images, lang):
+    """OCR mit erhaltenen Spalten, sonst zerfallen Tabellen."""
+    import pytesseract
+    texts = []
+    with tempfile.TemporaryDirectory(prefix="scanner-ocr-") as tmp:
+        source = Path(tmp) / "seite.pdf"
+        for image in images:
+            source.write_bytes(pytesseract.image_to_pdf_or_hocr(image, lang=lang, extension="pdf", timeout=120))
+            run = subprocess.run(["pdftotext", "-layout", str(source), "-"], capture_output=True, timeout=30)
+            if run.returncode:
+                raise ValueError("Text der Seite konnte nicht gelesen werden: " + run.stderr.decode(errors="replace")[-300:])
+            texts.append(run.stdout.decode("utf-8", "replace").replace("\f", ""))
+    return "\n".join(texts)
+
+
+def footer_readings(image, lang):
+    """Fußzeile mehrfach unterschiedlich aufbereitet lesen.
+
+    Dort stehen Telefon, Steuernummer und Bank klein und oft hell auf gerastertem
+    Grund. Jede Aufbereitung verliest andere Stellen, zusammen wird es eindeutig.
+    """
+    import pytesseract
+    from PIL import Image, ImageFilter, ImageOps
+    gray = image.convert("L")
+    foot = gray.crop((0, int(gray.height * 0.82), gray.width, gray.height))
+    # Der weiße Rand um einen dunklen Balken zählt nicht mit.
+    if sum(foot.histogram()[:128]) > 0.25 * foot.width * foot.height:
+        foot = ImageOps.invert(foot)
+
+    def read(variant):
+        blur, scale, mode = variant
+        picture = foot.filter(ImageFilter.GaussianBlur(blur * foot.width / 2480))
+        picture = picture.resize((round(foot.width * scale), round(foot.height * scale)), Image.LANCZOS)
+        return pytesseract.image_to_string(ImageOps.autocontrast(picture, cutoff=1), lang=lang,
+                                           config=f"--psm {mode}", timeout=60)
+    variants = [(1, 1, 6), (1, 2, 6), (1, 2, 11), (1.6, 1, 6), (1.6, 1, 11), (1.6, 2, 6)]
+    with ThreadPoolExecutor(max(1, min(3, (os.cpu_count() or 2) // 2))) as pool:
+        return list(pool.map(read, variants))
+
+
 def save_export(folder, name, data):
     """Atomar veröffentlichen, vorhandene Dateien niemals überschreiben."""
     folder = Path(folder).expanduser().resolve()
@@ -113,7 +175,7 @@ class InvoiceBridge:
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.RLock()
         self.export_lock = threading.Lock()
-        self.context = {"pages": [], "save_dir": str(Path.home()), "lang": "deu+eng"}
+        self.context = {"pages": [], "render": None, "save_dir": str(Path.home()), "lang": "deu+eng", "prefill": ""}
         bridge = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -148,13 +210,14 @@ class InvoiceBridge:
                     with bridge.lock:
                         context = dict(bridge.context)
                     if route == "api/context":
-                        return self.reply({"pages": len(context["pages"]), "save_dir": context["save_dir"]})
+                        return self.reply({"pages": len(context["pages"]), "save_dir": context["save_dir"],
+                                           "prefill": context["prefill"]})
                     if route.startswith("api/page/"):
-                        from PIL import Image, ImageOps
+                        from PIL import ImageOps
                         index = int(route.rsplit("/", 1)[1])
                         if index < 0 or index >= len(context["pages"]):
                             raise ValueError("Diese Scanseite gibt es nicht.")
-                        with Image.open(context["pages"][index]) as im:
+                        with bridge.page_image(context, index) as im:
                             im = ImageOps.exif_transpose(im).convert("RGB")
                             im.thumbnail((1600, 2200))
                             buf = BytesIO(); im.save(buf, "JPEG", quality=85)
@@ -179,12 +242,33 @@ class InvoiceBridge:
                         context = dict(bridge.context)
                     if route == "api/ocr":
                         import pytesseract
-                        from PIL import Image
                         texts = []
-                        for i, path in enumerate(context["pages"]):
-                            with Image.open(path) as im:
+                        for i in range(len(context["pages"])):
+                            with bridge.page_image(context, i) as im:
                                 texts.append(f"Seite {i + 1}\n" + pytesseract.image_to_string(im, lang=context["lang"], timeout=120))
                         return self.reply({"text": "\n\n".join(texts) or "Keine Scanseiten vorhanden."})
+                    if route == "api/prefill":
+                        from invoice_scan import complete_from_known, fill_own, read_invoice
+                        if not context["pages"]:
+                            raise ValueError("Es ist keine Seite geladen. Zuerst scannen oder eine Datei öffnen.")
+
+                        footers = []
+
+                        def pages():
+                            count = len(context["pages"])
+                            for i in range(count):
+                                with bridge.page_image(context, i) as im:
+                                    if i in (0, count - 1):     # erste und letzte Seite
+                                        footers.extend(footer_readings(im, context["lang"]))
+                                    yield im
+                        text = layout_text(pages(), context["lang"])
+                        result = read_invoice(text, footers)
+                        known, everything = load_known(), "\n".join([text, *footers])
+                        result["known"] = complete_from_known(result, everything, known)
+                        result["recipient_note"] = fill_own(result["fields"], everything,
+                                                            known.get("own") or {}, context["prefill"])
+                        result["text"] = text
+                        return self.reply(result)
                     if route != "api/export":
                         raise ValueError("Unbekannte Aktion.")
                     if not data.get("reviewed"):
@@ -210,6 +294,12 @@ class InvoiceBridge:
                             save_export(path.parent, path.name + ".pruefung.json", json.dumps(report, indent=2, ensure_ascii=False).encode())
                         except OSError as exc:
                             report_error = f"Prüfbericht konnte nicht gespeichert werden: {exc}"
+                        if isinstance(data.get("draft"), dict):
+                            from invoice_scan import remember
+                            try:
+                                save_known(remember(load_known(), data["draft"], context["prefill"]))
+                            except OSError as exc:
+                                report_error = report_error or f"Firmenangaben konnten nicht gemerkt werden: {exc}"
                         self.reply({"path": str(path), "report": report, "report_error": report_error})
                 except Exception as exc:
                     self.reply({"error": str(exc)}, status=400)
@@ -222,9 +312,23 @@ class InvoiceBridge:
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
-    def set_context(self, pages, save_dir, lang):
+    @contextmanager
+    def page_image(self, context, index):
+        """Seite mit Schwärzungen und Texten, falls der Scanner sie liefert."""
+        from PIL import Image
+        path = context["pages"][index]
+        shown = context["render"](path) if context["render"] else path
+        try:
+            with Image.open(shown) as im:
+                yield im
+        finally:
+            if shown != path:
+                Path(shown).unlink(missing_ok=True)
+
+    def set_context(self, pages, save_dir, lang, render=None, prefill=""):
+        """prefill: "received", "own" oder leer für eine Rechnung ohne Übernahme."""
         with self.lock:
-            self.context = {"pages": list(pages), "save_dir": str(Path(save_dir).expanduser().resolve()), "lang": lang}
+            self.context = {"pages": list(pages), "render": render, "save_dir": str(Path(save_dir).expanduser().resolve()), "lang": lang, "prefill": prefill if pages else ""}
 
     def open(self):
         if not webbrowser.open(self.url):

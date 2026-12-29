@@ -29,7 +29,7 @@ CONFIG_DIR  = Path.home() / ".config" / "scanner_ocr"
 CONFIG_FILE = CONFIG_DIR / "settings.json"
 
 DEFAULTS = {
-    "device":          "escl:https://192.168.178.35:443",
+    "device":          "escl:https://192.0.2.10:443",
     "dpi":             "300",
     "color":           "Gray",
     "source":          "Flatbed",
@@ -47,8 +47,8 @@ DEFAULTS = {
     "tiff_compress":   True,
     # Persistente Liste bewährter Scanner: [{"device": "...", "desc": "..."}, …]
     "known_devices": [
-        {"device": "escl:https://192.168.178.35:443",
-         "desc":   "HP Color LaserJet MFP M281fdw"}
+        {"device": "escl:https://192.0.2.10:443",
+         "desc":   "Beispielgerät, im Bereich Scanner ersetzen"}
     ],
 }
 

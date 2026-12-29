@@ -67,7 +67,7 @@ class LayoutTests(unittest.TestCase):
                     app.mainloop()
                     self.assertEqual(app.ui_scale, 2.0)
                     self.assertGreaterEqual(app._paned.sash_coord(0)[0], 680)
-                    button = app._action_buttons[0]
+                    button = app._action_buttons[1]     # normaler Knopf, der erste ist größer
                     font = app.tk.splitlist(button.cget("font"))
                     self.assertEqual(int(font[1]), -28)
                     original_padding = button.cget("pady")

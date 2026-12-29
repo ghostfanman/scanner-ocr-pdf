@@ -92,6 +92,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
 #scannerContext{overflow-wrap:anywhere}.actions{position:sticky;bottom:0;background:white;padding:12px 0;border-top:1px solid var(--line);z-index:2}
 @media(max-width:900px){.scan-columns{grid-template-columns:1fr}.scan-source{margin:16px}.actions{position:static}}
 @media print{.scan-source{display:none!important}}
+#prefillStatus{white-space:pre-line;margin-top:10px}#prefillStatus.warn{border-left:4px solid #b45309;padding-left:10px}#prefillStatus.good{border-left:4px solid #15803d;padding-left:10px}
+.from-scan{background:#fef9c3!important}
 </style>
 </head>
 <body data-no-service-worker="true" data-storage-key="scanner-invoice-kit">
@@ -106,11 +108,14 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
 <section class="scan-source card" aria-label="Scanvorlage">
   <h1>E-Rechnung erstellen</h1>
   <p id="scannerContext" role="status">Verbindung zum Scanner wird hergestellt.</p>
+  <div class="scan-tools"><button id="prefill" class="primary" disabled>Rechnungsdaten aus dem Scan übernehmen</button>
+    <button id="undoPrefill" class="ghost" hidden>Übernahme zurücknehmen</button></div>
+  <div id="prefillStatus" role="status" aria-live="polite"></div>
   <details id="scanDetails"><summary>Scanvorlage und OCR-Text anzeigen</summary>
     <div class="scan-tools"><label for="scanPage">Scanseite</label><select id="scanPage"></select>
       <button id="refreshScan" class="ghost">Vorlage aktualisieren</button><button id="readOCR" class="ghost">OCR-Text lesen</button></div>
     <div class="scan-columns"><img id="scanImage" alt="Originalscan als Vorlage" hidden>
-      <div><label for="scanText">OCR-Text zum Übertragen und Prüfen</label><textarea id="scanText" readonly placeholder="OCR-Text lesen anklicken. Erkannte Angaben werden nicht ungeprüft eingesetzt."></textarea></div></div>
+      <div><label for="scanText">OCR-Text zum Übertragen und Prüfen</label><textarea id="scanText" readonly placeholder="OCR-Text lesen anklicken. Hier steht der gelesene Text zum Vergleichen."></textarea></div></div>
   </details>
 </section>
 <main>
