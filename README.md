@@ -356,3 +356,7 @@ Drittanbieter-Bibliotheken und Schriften: `invoice_kit/vendor/LIZENZEN.txt`.
 Die originalen Prüfartefakte liegen unter `vendor/xrechnung` und im installierten
 Python-Paket `facturx`. `.tools` enthält lokal installierte Prüfwerkzeuge und
 die mitgelieferten Lizenzinformationen der Java-Laufzeit.
+
+## Unterstützen
+
+Wenn dir das Projekt hilft, kannst du es über [GitHub Sponsors](https://github.com/sponsors/ghostfanman) unterstützen.
