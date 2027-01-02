@@ -37,6 +37,11 @@ echo ""
 
 # ── 2. Virtuelle Umgebung ─────────────────────────────────────────────────────
 echo "[ 2/4 ]  Erstelle virtuelle Python-Umgebung …"
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+    echo "         Python 3.11 oder neuer ist nötig, weil ältere Versionen keine"
+    echo "         abgesicherte Bildbibliothek (Pillow 13) mehr bekommen."
+    exit 1
+fi
 if [ -d "$VENV_DIR" ]; then
     echo "         Bestehende venv wird weiterverwendet."
 else

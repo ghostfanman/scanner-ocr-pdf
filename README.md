@@ -287,7 +287,8 @@ Differenzbesteuerung, Reiseleistungen und Gutschriftverfahren sind nicht abgedec
 ## Installation
 
 Auf diesem Rechner sind die Abhängigkeiten und die lokale Java-Laufzeit bereits
-eingerichtet. Für eine neue Installation unter Debian/Ubuntu/Linux Mint:
+eingerichtet. Für eine neue Installation unter Debian/Ubuntu/Linux Mint mit Python 3.11
+oder neuer (Debian 12, Ubuntu 24.04, Linux Mint 22):
 
 ```bash
 bash install.sh

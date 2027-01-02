@@ -10,8 +10,9 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent
 MUSTANG_URL = "https://repo.maven.apache.org/maven2/org/mustangproject/Mustang-CLI/2.26.0/Mustang-CLI-2.26.0.jar"
 MUSTANG_SHA = "42d7868cb68264874a7b8cab4c3587b03b23ccc7cd72373da917f66758bb9736"
-JAVA_URL = "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jre_x64_linux_hotspot_17.0.20.1_1.tar.gz"
-JAVA_SHA = "0b2b640e3046b64c8ec504de0ab9d91bb5610182bda21fad454681ce54d45a62"
+JAVA_URL = "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jre_x64_linux_hotspot_17.0.21.1_2.tar.gz"
+JAVA_VERSION = "17.0.21.1"
+JAVA_SHA = "5a092a0bc21de4c3d855480edd7945be9cfe157b38cdb84dac280511893bb009"
 
 
 def download(url, digest):
@@ -23,6 +24,13 @@ def download(url, digest):
     return content
 
 
+def java_is_current(jre):
+    """Erkennt eine lokale Laufzeit, die zur festgelegten Version passt."""
+    release = jre / "release"
+    return (jre / "bin/java").is_file() and release.is_file() and \
+        f'JAVA_VERSION="{JAVA_VERSION}"' in release.read_text(encoding="utf-8")
+
+
 def setup(with_java=False):
     target = ROOT / ".tools"
     target.mkdir(exist_ok=True)
@@ -31,7 +39,8 @@ def setup(with_java=False):
         temp = jar.with_suffix(".download")
         temp.write_bytes(download(MUSTANG_URL, MUSTANG_SHA))
         temp.replace(jar)
-    if with_java and not (target / "jre/bin/java").is_file():
+    # Eine vorhandene lokale Laufzeit wird bei Sicherheitsupdates mit erneuert.
+    if (with_java or (target / "jre").exists()) and not java_is_current(target / "jre"):
         import platform
         import tempfile
         if platform.system() != "Linux" or platform.machine() not in ("x86_64", "AMD64"):
@@ -40,6 +49,7 @@ def setup(with_java=False):
             with tarfile.open(fileobj=io.BytesIO(download(JAVA_URL, JAVA_SHA))) as archive:
                 archive.extractall(tmp, filter="data")
             extracted = next(Path(tmp).iterdir())
+            shutil.rmtree(target / "jre", ignore_errors=True)
             shutil.move(str(extracted), target / "jre")
     print("Mustang 2.26.0 ist bereit.")
     if not shutil.which("java") and not (target / "jre/bin/java").exists():
