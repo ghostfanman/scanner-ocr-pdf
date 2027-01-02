@@ -10,6 +10,7 @@ from pathlib import Path
 from datetime import datetime, date
 from typing import Any
 import calendar
+import webbrowser
 from document_text import (FACT_KEYS, describe_document, document_facts, find_amount, find_issuer,
                            join_keywords, split_keywords)
 from ui_scaling import UIScaler, automatic_scale, scale_dialog
@@ -4261,6 +4262,10 @@ class App(tk.Tk):
                      ).grid(row=i, column=1, sticky="w", pady=1)
         ok = self._button(dlg, "Schließen", dlg.destroy, bg=BLUE)
         ok.pack(pady=(0, 16))
+        support = tk.Label(dlg, text="Projekt unterstützen", bg=PANEL, fg=SUB, cursor="hand2",
+                           font=(UI_FONT, -12, "underline"))
+        support.pack(anchor="e", padx=20, pady=(0, 10))
+        support.bind("<Button-1>", lambda _e: webbrowser.open("https://github.com/sponsors/ghostfanman"))
         for key in ("<Escape>", "<Return>", "<F1>"):
             dlg.bind(key, lambda _e: dlg.destroy())
         scale_dialog(dlg)
